@@ -1,0 +1,106 @@
+@page "/dashboard"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject MarketDataService MarketData
+@inject TradingService Trading
+@inject WalletService Wallets
+
+<PageTitle>Tableau de bord</PageTitle>
+
+<h1>Tableau de bord</h1>
+
+<div class="columns">
+    <section class="card">
+        <h2>Passer un ordre</h2>
+        <p>Solde : <strong>@balance.ToString("N2") USDT</strong></p>
+        <label for="asset">Actif</label>
+        <select id="asset" @bind="assetId">
+            @foreach (var a in assets)
+            {
+                <option value="@a.AssetId">@a.Name — @(a.Price?.ToString("N2") ?? "prix indisponible")</option>
+            }
+        </select>
+        <label for="quantity">Quantité</label>
+        <input id="quantity" type="number" min="0.0001" step="0.0001" @bind="quantity" />
+        <div class="row">
+            <button class="buy" disabled="@busy" @onclick="() => OrderAsync(OrderType.Achat)">Acheter</button>
+            <button class="sell" disabled="@busy" @onclick="() => OrderAsync(OrderType.Vente)">Vendre</button>
+        </div>
+        @if (message is not null)
+        {
+            <p class="@(failed ? "error" : "success")" role="status">@message</p>
+        }
+    </section>
+
+    <section class="card">
+        <h2>Actifs détenus</h2>
+        @if (portfolio.Count == 0)
+        {
+            <p class="muted">Aucun actif.</p>
+        }
+        @foreach (var p in portfolio)
+        {
+            <p>@p.Asset!.Name : <strong>@p.Quantity.ToString("0.####")</strong></p>
+        }
+    </section>
+</div>
+
+<section class="card">
+    <h2>Derniers ordres</h2>
+    <table>
+        <thead><tr><th>Actif</th><th>Type</th><th>Quantité</th><th>Prix</th></tr></thead>
+        <tbody>
+            @foreach (var o in orders)
+            {
+                <tr>
+                    <td>@o.Asset!.Symbol</td>
+                    <td class="@(o.Type == OrderType.Achat ? "up" : "down")">@o.Type</td>
+                    <td>@o.Quantity.ToString("0.####")</td>
+                    <td>@o.Price.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private List<AssetPrice> assets = [];
+    private List<Order> orders = [];
+    private List<Portfolio> portfolio = [];
+    private int userId, assetId = 1;
+    private decimal balance, quantity = 0.01m;
+    private bool busy, failed;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = int.Parse((await Auth).User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        assets = await MarketData.GetAssetsAsync();
+        orders = await Trading.GetOrdersAsync(userId);
+        portfolio = await Trading.GetPortfolioAsync(userId);
+        balance = (await Wallets.GetAsync(userId)).Balance;
+    }
+
+    private async Task OrderAsync(OrderType type)
+    {
+        busy = true;
+        try
+        {
+            var order = await Trading.CreateOrderAsync(userId, assetId, type, quantity);
+            (failed, message) = (false, $"Ordre exécuté : {type} à {order.Price:N2} USDT.");
+            await LoadAsync();
+        }
+        catch (InvalidOperationException e)
+        {
+            (failed, message) = (true, e.Message);
+        }
+        busy = false;
+    }
+}

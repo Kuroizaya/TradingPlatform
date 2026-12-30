@@ -1,0 +1,102 @@
+@page "/market"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject MarketDataService MarketData
+@inject NavigationManager Nav
+
+<PageTitle>Marché</PageTitle>
+
+<h1>Marché</h1>
+
+<div class="grid">
+    @foreach (var a in assets)
+    {
+        <button class="card asset @(a.Symbol == symbol ? "selected" : "")" @onclick="() => LoadAsync(a.Symbol, interval)">
+            <span class="muted">@a.Name</span>
+            <strong>@(a.Price?.ToString("N2") ?? "—") USDT</strong>
+            <span class="@(a.VariationPercent >= 0 ? "up" : "down")">@a.VariationPercent.ToString("+0.00;-0.00") %</span>
+        </button>
+    }
+</div>
+
+<section class="card">
+    <h2>@symbol</h2>
+    <div class="row">
+        @foreach (var i in MarketDataService.Intervals)
+        {
+            <button class="@(i == interval ? "selected" : "")" @onclick="() => LoadAsync(symbol, i)">@i</button>
+        }
+    </div>
+    @if (error is not null)
+    {
+        <p class="error">@error</p>
+    }
+    else if (candles.Count > 0)
+    {
+        <svg viewBox="0 0 900 320" role="img" aria-label="Chandeliers japonais @symbol">
+            @for (int n = 0; n < candles.Count; n++)
+            {
+                var c = candles[n];
+                var x = n * 14 + 10;
+                var top = Y(Math.Max(c.Open, c.Close));
+                var bottom = Y(Math.Min(c.Open, c.Close));
+                <g class="@(c.Close >= c.Open ? "up" : "down")">
+                    <line x1="@(x + 4)" x2="@(x + 4)" y1="@Y(c.High)" y2="@Y(c.Low)" />
+                    <rect x="@x" y="@top" width="8" height="@Math.Max(1, bottom - top)" />
+                </g>
+            }
+            <text x="895" y="14" text-anchor="end">@high.ToString("N2")</text>
+            <text x="895" y="316" text-anchor="end">@low.ToString("N2")</text>
+        </svg>
+    }
+</section>
+
+@code {
+    private List<AssetPrice> assets = [];
+    private List<Candle> candles = [];
+    private string symbol = "BTCUSDT", interval = "1h";
+    private decimal low, high;
+    private string? error;
+    private HubConnection? hub;
+
+    // Entier : pas de virgule décimale dans le SVG en culture française.
+    private int Y(decimal price) => high == low ? 160 : (int)(310 - (price - low) / (high - low) * 300);
+
+    protected override async Task OnInitializedAsync()
+    {
+        assets = await MarketData.GetAssetsAsync();
+        await LoadAsync(symbol, interval);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        hub = new HubConnectionBuilder().WithUrl(Nav.ToAbsoluteUri("/hubs/market")).WithAutomaticReconnect().Build();
+        hub.On<AssetPrice>("PriceUpdated", p => InvokeAsync(() =>
+        {
+            assets = assets.Select(a => a.AssetId == p.AssetId ? p : a).ToList();
+            StateHasChanged();
+        }));
+        await hub.StartAsync();
+    }
+
+    private async Task LoadAsync(string newSymbol, string newInterval)
+    {
+        (symbol, interval, error) = (newSymbol, newInterval, null);
+        try
+        {
+            candles = await MarketData.GetKlinesAsync(symbol, interval);
+            low = candles.Min(c => c.Low);
+            high = candles.Max(c => c.High);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            error = "Binance est inaccessible pour le moment.";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (hub is not null) await hub.DisposeAsync();
+    }
+}

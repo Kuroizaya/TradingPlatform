@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b1120; color: #e2e8f0; font-family: Arial, sans-serif; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 25px; background: #111827; border-bottom: 1px solid #263247; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+a { color: #38bdf8; text-decoration: none; }
+a.active { text-decoration: underline; }
+.brand { font-size: 22px; font-weight: bold; }
+main { width: min(1000px, calc(100% - 32px)); margin: 28px auto; }
+.card { display: block; margin-bottom: 20px; padding: 20px; background: #172235; border: 1px solid #263247; border-radius: 10px; overflow-x: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.asset { display: grid; gap: 8px; text-align: left; font-size: 15px; }
+.asset strong { font-size: 20px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+label { display: block; margin: 14px 0 6px; }
+input, select { width: 100%; margin-bottom: 8px; padding: 10px; border: 1px solid #475569; border-radius: 5px; background: #0b1120; color: inherit; }
+button, .button { display: inline-block; padding: 10px 14px; border: 1px solid #475569; border-radius: 5px; background: #263247; color: #e2e8f0; cursor: pointer; }
+button:disabled { opacity: .5; }
+.selected { border-color: #38bdf8; }
+.buy { background: #15803d; }
+.sell { background: #b91c1c; }
+.balance { margin: 8px 0 20px; font-size: 40px; font-weight: bold; }
+.muted { color: #94a3b8; }
+.up, .success { color: #4ade80; }
+.down, .error, .validation-errors { color: #f87171; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { padding: 10px 8px; border-bottom: 1px solid #263247; }
+svg { width: 100%; }
+svg line { stroke: currentColor; }
+svg rect { fill: currentColor; }
+svg text { fill: #94a3b8; font-size: 13px; }

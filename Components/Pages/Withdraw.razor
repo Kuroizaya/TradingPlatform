@@ -1,0 +1,41 @@
+@page "/withdraw"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject WalletService Wallets
+@inject NavigationManager Nav
+
+<PageTitle>Retrait</PageTitle>
+
+<h1>Retrait</h1>
+<section class="card">
+    <label for="amount">Montant (USDT)</label>
+    <input id="amount" type="number" min="0.01" step="0.01" @bind="amount" />
+    <button disabled="@busy" @onclick="SubmitAsync">Retirer</button>
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</section>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private decimal amount = 100;
+    private bool busy;
+    private string? error;
+
+    private async Task SubmitAsync()
+    {
+        busy = true;
+        try
+        {
+            int userId = int.Parse((await Auth).User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            await Wallets.WithdrawAsync(userId, amount);
+            Nav.NavigateTo("wallet");
+        }
+        catch (InvalidOperationException e)
+        {
+            error = e.Message;
+            busy = false;
+        }
+    }
+}

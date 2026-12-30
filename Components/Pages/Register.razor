@@ -1,0 +1,65 @@
+@page "/register"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using TradingPlatform.Data
+@inject IDbContextFactory<ApplicationDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Créer un compte</PageTitle>
+
+<h1>Créer un compte</h1>
+<EditForm Model="Input" FormName="register" OnValidSubmit="RegisterAsync" class="card">
+    <DataAnnotationsValidator />
+    <label for="name">Nom</label>
+    <InputText id="name" autocomplete="name" @bind-Value="Input.Name" />
+    <label for="email">E-mail</label>
+    <InputText id="email" type="email" autocomplete="username" @bind-Value="Input.Email" />
+    <label for="password">Mot de passe (8 caractères minimum)</label>
+    <InputText id="password" type="password" autocomplete="new-password" @bind-Value="Input.Password" />
+    <label for="confirm">Confirmer le mot de passe</label>
+    <InputText id="confirm" type="password" autocomplete="new-password" @bind-Value="Input.Confirm" />
+    <button>Créer le compte</button>
+    <ValidationSummary />
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</EditForm>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private RegisterInput Input { get; set; } = new();
+    private string? error;
+
+    private async Task RegisterAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        string email = Input.Email.Trim();
+        if (await db.Users.AnyAsync(u => u.Email == email))
+        {
+            error = "Cet e-mail est déjà utilisé.";
+            return;
+        }
+
+        var user = new ApplicationUser { Name = Input.Name.Trim(), Email = email, Wallet = new Models.Wallet() };
+        user.PasswordHash = new PasswordHasher<ApplicationUser>().HashPassword(user, Input.Password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        await Http.SignInAsync(Login.Principal(user));
+        Nav.NavigateTo("/wallet");
+    }
+
+    public class RegisterInput
+    {
+        [Required(ErrorMessage = "Nom obligatoire."), MaxLength(255)] public string Name { get; set; } = "";
+        [Required(ErrorMessage = "E-mail obligatoire."), EmailAddress(ErrorMessage = "E-mail invalide."), MaxLength(255)]
+        public string Email { get; set; } = "";
+        [Required(ErrorMessage = "Mot de passe obligatoire."), MinLength(8, ErrorMessage = "8 caractères minimum.")]
+        public string Password { get; set; } = "";
+        [Compare(nameof(Password), ErrorMessage = "Les mots de passe sont différents.")]
+        public string Confirm { get; set; } = "";
+    }
+}

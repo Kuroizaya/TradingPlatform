@@ -1,0 +1,53 @@
+@page "/wallet"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject WalletService Wallets
+@inject NavigationManager Nav
+@inject Microsoft.AspNetCore.DataProtection.IDataProtectionProvider Protection
+@using Microsoft.AspNetCore.DataProtection
+@using TradingPlatform.Hubs
+
+<PageTitle>Portefeuille</PageTitle>
+
+<h1>Mon portefeuille</h1>
+<section class="card">
+    <p class="muted">Solde disponible</p>
+    <p class="balance">@balance.ToString("N2") USDT</p>
+    <a class="button" href="deposit">Déposer</a>
+    <a class="button" href="withdraw">Retirer</a>
+</section>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Auth { get; set; } = default!;
+    private int userId;
+    private decimal balance;
+    private HubConnection? hub;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = int.Parse((await Auth).User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        await LoadAsync();
+    }
+
+    // Le solde se met à jour seul, même si l'opération vient d'un autre onglet.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        hub = new HubConnectionBuilder().WithUrl(Nav.ToAbsoluteUri("/hubs/wallet")).WithAutomaticReconnect().Build();
+        hub.On("WalletUpdated", () => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }));
+        hub.Reconnected += _ => JoinAsync();
+        await hub.StartAsync();
+        await JoinAsync();
+    }
+
+    private Task JoinAsync() => hub!.InvokeAsync("Join",
+        WalletHub.Protector(Protection).Protect(userId.ToString(), TimeSpan.FromMinutes(1)));
+
+    private async Task LoadAsync() => balance = (await Wallets.GetAsync(userId)).Balance;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (hub is not null) await hub.DisposeAsync();
+    }
+}

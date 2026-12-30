@@ -1,0 +1,21 @@
+<header>
+    <a class="brand" href="">TradingPlatform</a>
+    <nav>
+        <NavLink href="market">Marché</NavLink>
+        <AuthorizeView>
+            <Authorized>
+                <NavLink href="dashboard">Tableau de bord</NavLink>
+                <NavLink href="wallet">Portefeuille</NavLink>
+                <NavLink href="transactions">Transactions</NavLink>
+                <form method="post" action="logout">
+                    <AntiforgeryToken />
+                    <button>Déconnexion</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <NavLink href="login">Connexion</NavLink>
+                <NavLink href="register">Créer un compte</NavLink>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>

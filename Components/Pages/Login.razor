@@ -1,0 +1,60 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using TradingPlatform.Data
+@inject IDbContextFactory<ApplicationDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Connexion</PageTitle>
+
+<h1>Connexion</h1>
+@* Rendu statique : le cookie de connexion exige une vraie réponse HTTP. *@
+<EditForm Model="Input" FormName="login" OnValidSubmit="LoginAsync" class="card">
+    <DataAnnotationsValidator />
+    <label for="email">E-mail</label>
+    <InputText id="email" type="email" autocomplete="username" @bind-Value="Input.Email" />
+    <label for="password">Mot de passe</label>
+    <InputText id="password" type="password" autocomplete="current-password" @bind-Value="Input.Password" />
+    <button>Se connecter</button>
+    <ValidationSummary />
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</EditForm>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    private string? error;
+
+    private async Task LoginAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == Input.Email.Trim());
+        if (user is null || new PasswordHasher<ApplicationUser>()
+                .VerifyHashedPassword(user, user.PasswordHash, Input.Password) == PasswordVerificationResult.Failed)
+        {
+            error = "E-mail ou mot de passe incorrect.";
+            return;
+        }
+
+        await Http.SignInAsync(Principal(user));
+
+        // Redirection interne uniquement.
+        bool local = ReturnUrl is ['/', ..] && !ReturnUrl.StartsWith("//") && !ReturnUrl.StartsWith("/\\");
+        Nav.NavigateTo(local ? ReturnUrl! : "/dashboard");
+    }
+
+    public static ClaimsPrincipal Principal(ApplicationUser user) => new(new ClaimsIdentity(
+        [new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(ClaimTypes.Name, user.Name)], "Cookies"));
+
+    public class LoginInput
+    {
+        [Required(ErrorMessage = "E-mail obligatoire.")] public string Email { get; set; } = "";
+        [Required(ErrorMessage = "Mot de passe obligatoire.")] public string Password { get; set; } = "";
+    }
+}
